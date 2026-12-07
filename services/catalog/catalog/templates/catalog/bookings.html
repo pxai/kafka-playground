@@ -1,0 +1,23 @@
+{% extends "catalog/base.html" %}
+{% block head %}<meta http-equiv="refresh" content="3">{% endblock %}
+{% block content %}
+{% for e in errors %}<p class="error">{{ e }}</p>{% endfor %}
+<h2>Bookings <span class="muted">(auto-refresh every 3s)</span></h2>
+<table>
+  <tr><th>#</th><th>Room</th><th>Guest</th><th>Nights</th><th>Amount</th><th>Status</th></tr>
+  {% for b in bookings %}
+  <tr>
+    <td>{{ b.booking_id }}</td><td>{{ b.room_name }}</td><td>{{ b.guest_name }}</td>
+    <td>{{ b.nights }}</td><td>{{ b.amount }}</td>
+    <td class="{{ b.status }}">{{ b.status }} <span class="muted">{{ b.reason }}</span></td>
+  </tr>
+  {% empty %}<tr><td colspan="6" class="muted">No bookings yet.</td></tr>{% endfor %}
+</table>
+<h2>Notifications sent</h2>
+<table>
+  <tr><th>Booking</th><th>To</th><th>Event</th><th>Subject</th></tr>
+  {% for n in notifications %}
+  <tr><td>{{ n.booking_id }}</td><td>{{ n.email }}</td><td>{{ n.event_type }}</td><td>{{ n.subject }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">Nothing yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

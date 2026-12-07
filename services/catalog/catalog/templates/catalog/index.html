@@ -1,0 +1,22 @@
+{% extends "catalog/base.html" %}
+{% block content %}
+<p class="muted">Payments above 1000 EUR are declined by the fake gateway, so you can test both paths.</p>
+<div class="grid">
+  {% for room in rooms %}
+  <div class="card">
+    <h3>{{ room.name }}</h3>
+    <div class="muted">{{ room.hotel }}, {{ room.city }}</div>
+    <p><strong>{{ room.price_per_night }} EUR</strong> / night · {{ room.available }} left</p>
+    {% if room.available %}
+    <form method="post" action="{% url 'book' room.id %}">
+      {% csrf_token %}
+      <input name="guest_name" placeholder="Your name" required>
+      <input name="email" type="email" placeholder="Email" required>
+      <input name="nights" type="number" min="1" value="1" required>
+      <button>Book</button>
+    </form>
+    {% else %}<p class="muted">Sold out</p>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,61 @@
+x-service: &service
+  restart: unless-stopped
+  depends_on: [kafka]
+  environment: &env
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    ports: ["29092:29092"]  # host access: localhost:29092
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  catalog:
+    <<: *service
+    build: { context: ., args: { SERVICE: catalog } }
+    image: hotel-catalog:local
+    ports: ["8000:8000"]
+    environment:
+      <<: *env
+      BOOKING_URL: http://booking:8000
+      NOTIFICATION_URL: http://notification:8000
+
+  booking:
+    <<: *service
+    build: { context: ., args: { SERVICE: booking } }
+    image: hotel-booking:local
+    ports: ["8001:8000"]
+
+  payment:
+    <<: *service
+    build: { context: ., args: { SERVICE: payment } }
+    image: hotel-payment:local
+    ports: ["8002:8000"]
+
+  notification:
+    <<: *service
+    build: { context: ., args: { SERVICE: notification } }
+    image: hotel-notification:local
+    ports: ["8003:8000"]
+
+  # Optional web UI for topics/messages/consumer groups: docker compose --profile ui up -d
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    profiles: [ui]
+    depends_on: [kafka]
+    ports: ["8080:8080"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: hotel
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092

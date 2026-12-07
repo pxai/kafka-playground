@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Hotels Event Flow</title>
+<meta name="claude:search" content="An animated explainer of how one hotel booking travels between four Django microservices (catalog, booking, payment, notification) through two Kafka topics. Step through the flow on a transit-map style diagram, switch between an approved and a declined payment, and read every event, its producer and its consumers, plus commands to trace the messages yourself.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical explainer for developers, precise and calm
+   IDEA a transit authority's line map: Kafka topics are lines, services are stations
+   PICTURE the map itself, a token riding each event from producer to consumers, stations showing live state
+   COLOUR deep green ground for the map band, lime for the bookings line, sky for payments, coral for a decline
+   TYPE Inter Tight 700 for titles + Inter for text and labels
+   LAYOUT title and controls over a full-width map, step card under it; reference sections in white below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1513);--ink:light-dark(#0f1a17,#e6eee9);--mute:light-dark(#4d5c57,#9fb1aa);--line:light-dark(#dfe6e2,#22302b);--code:light-dark(#f2f6f3,#131f1b);--band:light-dark(#00463c,#032a24);--lime:#c9f06b;--sky:#8fd3ff;--coral:#ff6f59}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);text-wrap:balance;max-width:17ch}
+h2{font-size:28px;margin-bottom:12px}
+h3{font-size:22px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+code,pre{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+code{overflow-wrap:anywhere}
+pre{overflow-x:auto;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--band);color:#fff}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:20px 32px;margin-bottom:22px}
+.lede{color:#d7ebe3;margin:12px 0 0;max-width:52ch}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;border:1px solid rgba(255,255,255,.45);border-radius:10px;overflow:hidden}
+button{font:500 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border:0;border-radius:0;background:transparent;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.seg button[aria-pressed=true]{background:#fff;color:#00463c}
+.seg button[aria-pressed=true].bad{background:var(--coral);color:#2a0a04}
+.btn{border:1px solid rgba(255,255,255,.45);border-radius:10px}
+.btn:hover,.seg button:hover{background:rgba(255,255,255,.12)}
+.dots{display:flex;flex-wrap:wrap;gap:4px}
+.dots button{min-width:44px;padding:0;border-radius:50%;font-variant-numeric:tabular-nums;color:#cfe3db}
+.dots button[aria-current=true]{background:var(--lime);color:#00463c;font-weight:700}
+.mapwrap{overflow-x:auto;margin-inline:-4px}
+#map{display:block;width:100%;min-width:760px;height:auto}
+#map text{font-family:Inter,system-ui,sans-serif;fill:#fff}
+.node rect{fill:rgba(255,255,255,.07);stroke:rgba(255,255,255,.45);stroke-width:1.5;transition:fill .3s}
+.node.on rect{fill:#fff;stroke:#fff}
+.node.on text{fill:#00463c}
+.node .st{font-size:12.5px;opacity:.85}
+.e{fill:none;stroke-width:3;stroke-opacity:.28;transition:stroke-opacity .3s,stroke-width .3s}
+.e.on{stroke-opacity:1;stroke-width:4.5}
+.lbl{font-size:12px;opacity:.75}
+.bus{stroke-width:12;stroke-linecap:round;opacity:.4;transition:opacity .3s}
+.bus.on{opacity:1}
+.card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px 40px;margin-top:22px;padding-top:22px;border-top:1px solid rgba(255,255,255,.25)}
+.card .n{color:var(--lime);font-weight:600;margin-bottom:6px}
+.card p{color:#e2efe9;margin-top:10px}
+.card pre{background:rgba(0,0,0,.25);color:#f2fbf6;border-radius:10px;padding:14px 16px;align-self:start}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;font-size:14px;background:rgba(255,255,255,.14)}
+.pill.CONFIRMED{background:var(--lime);color:#00463c}
+.pill.CANCELLED{background:var(--coral);color:#2a0a04}
+.pill.PENDING{background:#ffe08a;color:#3a2a00}
+nav.scroll{display:flex;gap:22px;overflow-x:auto;padding-block:16px;border-bottom:1px solid var(--line);white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;color:var(--mute);font-weight:500}
+nav.scroll a:hover{color:var(--ink)}
+section{margin-top:44px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 44px;align-items:start}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td code{white-space:nowrap}
+.tag{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.code{background:var(--code);border-radius:10px;padding:14px 16px}
+.cmd{position:relative;margin-bottom:12px}
+.cmd button{position:absolute;top:8px;right:8px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:14px}
+.cmd pre{padding-right:84px}
+.cmdh{font-weight:600;margin:18px 0 6px}
+ul{padding-left:20px;margin:0 0 12px}li{margin-bottom:6px;max-width:68ch}
+.foot{color:var(--mute);font-size:14px;margin-top:48px;padding-top:16px;border-top:1px solid var(--line)}
+@media(max-width:760px){.card,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band hero">
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>How one booking travels through Kafka</h1>
+      <p class="lede">Four Django services, two topics, one synchronous hop. Step through a booking and watch which service reacts to which event.</p>
+    </div>
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="Scenario">
+        <button id="sc-ok" aria-pressed="true">Approved · 178 EUR</button>
+        <button id="sc-bad" class="bad" aria-pressed="false">Declined · 1,560 EUR</button>
+      </div>
+      <button id="prev" class="btn" aria-label="Previous step">←</button>
+      <button id="play" class="btn">Pause</button>
+      <button id="next" class="btn" aria-label="Next step">→</button>
+    </div>
+  </div>
+  <div class="dots" id="dots" aria-label="Steps"></div>
+
+  <div class="mapwrap">
+  <svg id="map" viewBox="0 0 1040 450" role="img" aria-label="Transit-map diagram: catalog calls booking over HTTP; booking produces to the bookings topic; payment consumes bookings and produces to the payments topic; booking consumes payments; catalog and notification consume bookings; notification also consumes payments.">
+    <defs>
+      <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fff"/></marker>
+      <marker id="al" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c9f06b"/></marker>
+      <marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker>
+    </defs>
+    <rect x="12" y="166" width="1018" height="166" rx="16" fill="rgba(0,0,0,.16)"/>
+    <text x="26" y="186" class="lbl">Kafka broker</text>
+    <text x="26" y="207" font-size="15" font-weight="600" style="fill:#c9f06b">bookings</text>
+    <text x="26" y="307" font-size="15" font-weight="600" style="fill:#8fd3ff">payments</text>
+    <line class="bus" data-s="3 4 7 8" x1="180" y1="200" x2="1016" y2="200" stroke="#c9f06b"/>
+    <line class="bus" data-s="5 6" x1="180" y1="300" x2="1016" y2="300" stroke="#8fd3ff"/>
+    <!-- gaps where lines cross a bus -->
+    <path d="M550 186V214M790 186V214M900 286V314" style="stroke:var(--band)" stroke-width="14"/>
+
+    <!-- HTTP -->
+    <path class="e" data-s="1" d="M130 66H203" stroke="#fff" marker-end="url(#aw)"/>
+    <text x="167" y="56" text-anchor="middle" class="lbl">form</text>
+    <path class="e" data-s="2" d="M355 66H443" stroke="#fff" marker-end="url(#aw)"/>
+    <text x="399" y="56" text-anchor="middle" class="lbl">HTTP POST</text>
+    <!-- produce -->
+    <path class="e" data-s="3 7" d="M490 96V192" stroke="#c9f06b" marker-end="url(#al)"/>
+    <text x="482" y="150" text-anchor="end" class="lbl">produce</text>
+    <path class="e" data-s="5" d="M790 96V292" stroke="#8fd3ff" marker-end="url(#ap)"/>
+    <text x="798" y="150" class="lbl">produce</text>
+    <!-- consume -->
+    <path class="e" data-s="6" d="M550 294V100" stroke="#8fd3ff" marker-end="url(#ap)"/>
+    <text x="558" y="150" class="lbl">consume</text>
+    <path class="e" data-s="4" d="M730 194V100" stroke="#c9f06b" marker-end="url(#al)"/>
+    <text x="722" y="150" text-anchor="end" class="lbl">consume</text>
+    <path class="e" data-s="8" data-only="ok" d="M280 194V100" stroke="#c9f06b" marker-end="url(#al)"/>
+    <text x="288" y="150" class="lbl">consume</text>
+    <path class="e" data-s="4 8" d="M900 206V372" stroke="#c9f06b" marker-end="url(#al)"/>
+    <text x="892" y="252" text-anchor="end" class="lbl">consume</text>
+    <path class="e" data-s="6" d="M980 306V372" stroke="#8fd3ff" marker-end="url(#ap)"/>
+    <text x="972" y="350" text-anchor="end" class="lbl">consume</text>
+
+    <!-- stations -->
+    <g class="node" data-n="1"><rect x="20" y="36" width="110" height="60" rx="10"/><text x="75" y="61" text-anchor="middle" font-size="15" font-weight="600">Browser</text><text id="st-browser" class="st" x="75" y="81" text-anchor="middle">guest</text></g>
+    <g class="node" data-n="1 2 8ok"><rect x="205" y="36" width="150" height="60" rx="10"/><text x="280" y="61" text-anchor="middle" font-size="15" font-weight="600">catalog</text><text id="st-catalog" class="st" x="280" y="81" text-anchor="middle"></text></g>
+    <g class="node" data-n="2 3 6 7"><rect x="445" y="36" width="150" height="60" rx="10"/><text x="520" y="61" text-anchor="middle" font-size="15" font-weight="600">booking</text><text id="st-booking" class="st" x="520" y="81" text-anchor="middle"></text></g>
+    <g class="node" data-n="4 5"><rect x="685" y="36" width="150" height="60" rx="10"/><text x="760" y="61" text-anchor="middle" font-size="15" font-weight="600">payment</text><text id="st-payment" class="st" x="760" y="81" text-anchor="middle"></text></g>
+    <g class="node" data-n="4 6 8"><rect x="865" y="374" width="150" height="60" rx="10"/><text x="940" y="399" text-anchor="middle" font-size="15" font-weight="600">notification</text><text id="st-notif" class="st" x="940" y="419" text-anchor="middle"></text></g>
+    <g id="tokens"></g>
+  </svg>
+  </div>
+
+  <div class="card" aria-live="polite">
+    <div>
+      <div class="n" id="c-n"></div>
+      <h3 id="c-t"></h3>
+      <p id="c-p"></p>
+      <div>Booking status: <span class="pill" id="c-s"></span></div>
+    </div>
+    <pre id="c-code"></pre>
+  </div>
+</div>
+</header>
+
+<main class="band" style="padding-top:0">
+<div class="wrap">
+  <nav class="scroll" aria-label="Sections">
+    <a href="#events">Events</a><a href="#groups">Consumer groups</a><a href="#envelope">Message format</a><a href="#failure">Failures and replays</a><a href="#trace">Trace it yourself</a>
+  </nav>
+
+  <section id="events">
+    <h2>Five event types, two topics</h2>
+    <p>booking owns the booking's status and is the only writer to <code>bookings</code>; payment is the only writer to <code>payments</code>. Everyone else just listens.</p>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>Event</th><th>Topic</th><th>Producer</th><th>Consumers</th><th>What happens</th></tr></thead>
+      <tbody>
+        <tr><td><code>booking.requested</code></td><td><span class="tag" style="background:#9bcc3a"></span>bookings</td><td>booking</td><td>payment, notification</td><td>Charge the guest; email “we received your booking”.</td></tr>
+        <tr><td><code>payment.succeeded</code></td><td><span class="tag" style="background:#3aa7e0"></span>payments</td><td>payment</td><td>booking, notification</td><td>Booking becomes CONFIRMED; email a receipt.</td></tr>
+        <tr><td><code>payment.failed</code></td><td><span class="tag" style="background:#3aa7e0"></span>payments</td><td>payment</td><td>booking, notification</td><td>Booking becomes CANCELLED; email the decline reason.</td></tr>
+        <tr><td><code>booking.confirmed</code></td><td><span class="tag" style="background:#9bcc3a"></span>bookings</td><td>booking</td><td>catalog, notification</td><td>One room fewer available; email the confirmation.</td></tr>
+        <tr><td><code>booking.cancelled</code></td><td><span class="tag" style="background:#9bcc3a"></span>bookings</td><td>booking</td><td>notification</td><td>Email the cancellation.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="groups" class="two">
+    <div>
+      <h2>Every service gets its own copy</h2>
+      <p>Each service consumes with <code>group.id</code> set to its own name. Kafka delivers every message once <em>per group</em>, so payment, catalog and notification all read the same <code>booking.requested</code> independently, and each ignores the types it doesn't care about.</p>
+      <p>Each group stores its own offset (how far it has read). Stop the payment container, make a booking, and its lag grows; start it again and it picks up exactly where it left off. The booking simply stays PENDING in the meantime.</p>
+    </div>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Consumer group</th><th>Subscribes to</th><th>Acts on</th></tr></thead>
+      <tbody>
+        <tr><td>catalog</td><td>bookings</td><td><code>booking.confirmed</code></td></tr>
+        <tr><td>booking</td><td>payments</td><td><code>payment.*</code></td></tr>
+        <tr><td>payment</td><td>bookings</td><td><code>booking.requested</code></td></tr>
+        <tr><td>notification</td><td>bookings, payments</td><td>all five</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section id="envelope" class="two">
+    <div>
+      <h2>One envelope for every message</h2>
+      <p>Values are JSON with a fixed envelope; the business payload sits in <code>data</code>. The Kafka <strong>key is the booking id</strong>, so all events of one booking land on the same partition and are read in the order they were written.</p>
+      <p>Producing and consuming is one small module, <code>shared/events.py</code>: <code>publish(topic, type, data, key)</code> and <code>consume(topics, handler)</code>. Each service's handler lives in <code>management/commands/consume.py</code> and runs as a second process next to the web server.</p>
+    </div>
+    <pre class="code">key:   "1"
+value: {
+  "id": "18243167-11b7-48b1-8b04-03a1b8dd75e8",
+  "type": "booking.requested",
+  "source": "booking",
+  "time": "2026-12-07T15:08:22.923Z",
+  "data": {
+    "booking_id": 1, "room_id": 1,
+    "room_name": "Aurora Grand - Standard Double",
+    "guest_name": "Ane", "email": "ane@example.com",
+    "nights": 2, "amount": "178.00",
+    "status": "PENDING", "reason": ""
+  }
+}</pre>
+  </section>
+
+  <section id="failure">
+    <h2>Failures and replays are expected</h2>
+    <ul>
+      <li><strong>At-least-once delivery.</strong> A consumer can see the same message twice after a crash, so handlers are idempotent: payment skips a <code>booking_id</code> it already charged, and booking only moves a booking out of PENDING once.</li>
+      <li><strong>Declines are just another event.</strong> Above <code>PAYMENT_LIMIT</code> (1000 EUR) payment publishes <code>payment.failed</code>; nothing throws, and booking ends CANCELLED with the reason.</li>
+      <li><strong>Kafka down at boot.</strong> Consumers retry every 3 seconds until the broker answers, then create the two topics if they are missing.</li>
+      <li><strong>No permanent data.</strong> Each service's SQLite lives in the container's <code>/tmp</code>. Restart catalog and availability is re-seeded; its offset in Kafka survives, so old events are not replayed into the fresh database.</li>
+    </ul>
+  </section>
+
+  <section id="trace">
+    <h2>Trace it yourself</h2>
+    <p>With the stack running (<code>docker compose up -d --build</code>), open <code>http://localhost:8000</code>, book a room, and in other terminals:</p>
+    <div id="cmds"></div>
+  </section>
+
+  <p class="foot">Sample data: guest “Ane”, the Aurora Grand and Aurora Beach rooms are the playground's seed data. See README.md for setup and the Kubernetes variant.</p>
+</div>
+</main>
+
+<script>
+{
+  const OK = {room:"Aurora Grand - Standard Double", room_id:1, nights:2, price:"89.00", amount:"178.00", left:5};
+  const BAD = {room:"Aurora Beach - Penthouse", room_id:4, nights:3, price:"520.00", amount:"1560.00", left:1};
+  const env = (type, src, data) => JSON.stringify({type, source:src, data}, null, 2);
+  const bk = (d, status, reason) => ({booking_id:1, room_id:d.room_id, room_name:d.room, nights:d.nights, amount:d.amount, email:"ane@example.com", status, reason});
+  const reason = d => `amount ${d.amount} exceeds limit 1000`;
+
+  const steps = [
+    {t:"Guest books a room", p:"The catalog frontend lists rooms from its own SQLite. The form posts back to catalog, which holds no booking logic of its own.",
+     code:d=>`POST /rooms/${d.room_id}/book/\nguest_name=Ane\nemail=ane@example.com\nnights=${d.nights}`, paths:()=>["M130 66H203"]},
+    {t:"catalog calls booking over HTTP", p:"The only synchronous hop. booking saves the booking as PENDING and answers 201 immediately. Nothing has been charged yet.",
+     code:d=>`POST http://booking:8000/api/bookings/\n${JSON.stringify({room_id:d.room_id, room_name:d.room, guest_name:"Ane", email:"ane@example.com", nights:d.nights, price_per_night:d.price}, null, 2)}`, paths:()=>["M355 66H443"]},
+    {t:"booking publishes booking.requested", p:"Written to the bookings topic with key = booking id, so every event of this booking stays in order on one partition.",
+     code:d=>env("booking.requested","booking",bk(d,"PENDING","")), paths:()=>["M490 96V196"]},
+    {t:"payment and notification react", p:"Both read the same message in their own consumer groups. payment starts charging; notification emails “We received your booking”. catalog reads it too and ignores it.",
+     code:()=>`[payment]      CONSUMED booking.requested <- bookings key=1\n[notification] CONSUMED booking.requested <- bookings key=1\n[notification] EMAIL to=ane@example.com\n               subject='We received your booking'`, paths:()=>["M490 200H730V100","M490 200H900V372"]},
+    {t:"payment publishes the result", p:"The fake gateway approves anything up to 1000 EUR and declines the rest, then reports on the payments topic.",
+     code:(d,ok)=>env(ok?"payment.succeeded":"payment.failed","payment",{payment_id:1, booking_id:1, email:"ane@example.com", amount:d.amount, reason:ok?"":reason(d)}), paths:()=>["M790 96V296"]},
+    {t:"booking settles, notification emails", p:"booking reads payments and moves the booking out of PENDING, once only, so a replayed message changes nothing. notification sends the receipt or the decline.",
+     code:(d,ok)=>ok?`[booking]      PENDING -> CONFIRMED\n[notification] EMAIL subject='Payment receipt: ${d.amount} EUR'`:`[booking]      PENDING -> CANCELLED\n[notification] EMAIL subject='Payment declined:\n               ${reason(d)}'`, paths:()=>["M790 300H550V100","M790 300H980V372"]},
+    {t:"booking publishes the outcome", p:"The final state goes back on the bookings topic, for anyone who cares.",
+     code:(d,ok)=>env(ok?"booking.confirmed":"booking.cancelled","booking",bk(d,ok?"CONFIRMED":"CANCELLED",ok?"":reason(d))), paths:()=>["M490 96V196"]},
+    {t:"catalog and notification react", p:"The guest's bookings page polls every 3 seconds and now shows the final status.",
+     code:(d,ok)=>ok?`[catalog]      room ${d.room_id} available ${d.left} -> ${d.left-1}\n[notification] EMAIL subject='Your stay at\n               ${d.room} is confirmed!'`:`[catalog]      ignores booking.cancelled\n[notification] EMAIL subject='Your booking for\n               ${d.room} was cancelled'`,
+     paths:ok=>ok?["M490 200H280V100","M490 200H900V372"]:["M490 200H900V372"]}
+  ];
+  const N = steps.length;
+  let ok = true, cur = 0, timer = null, raf = 0;
+  const $ = id => document.getElementById(id);
+  const map = $("map"), tok = $("tokens");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const NS = "http://www.w3.org/2000/svg";
+
+  $("dots").innerHTML = steps.map((s,i)=>`<button data-i="${i}" aria-label="Step ${i+1}: ${s.t}">${i+1}</button>`).join("");
+
+  const has = (el, attr, n) => (el.dataset[attr]||"").split(" ").some(v => v===String(n) || v===n+(ok?"ok":"bad"));
+
+  function animate(paths){
+    cancelAnimationFrame(raf);
+    tok.innerHTML = "";
+    const items = paths.map(d => {
+      const p = document.createElementNS(NS,"path"); p.setAttribute("d",d); p.setAttribute("fill","none");
+      const c = document.createElementNS(NS,"circle"); c.setAttribute("r","7"); c.setAttribute("fill","#fff"); c.setAttribute("stroke","#00463c"); c.setAttribute("stroke-width","3");
+      tok.append(p,c); return {p,c,L:p.getTotalLength()};
+    });
+    const place = f => items.forEach(({p,c,L}) => { const pt = p.getPointAtLength(L*f); c.setAttribute("cx",pt.x); c.setAttribute("cy",pt.y); });
+    if (still.matches) { place(1); return; }
+    const t0 = performance.now(), dur = 1100;
+    const tick = now => { const f = Math.min(1,(now-t0)/dur); place(1-(1-f)**2); if (f<1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+  }
+
+  function render(){
+    const n = cur+1, s = steps[cur], d = ok?OK:BAD;
+    map.querySelectorAll(".e").forEach(el => el.classList.toggle("on", has(el,"s",n) && (!el.dataset.only || el.dataset.only===(ok?"ok":"bad"))));
+    map.querySelectorAll(".bus").forEach(el => el.classList.toggle("on", has(el,"s",n)));
+    map.querySelectorAll(".node").forEach(el => el.classList.toggle("on", has(el,"n",n)));
+    const status = cur<1 ? "not created" : cur<5 ? "PENDING" : ok ? "CONFIRMED" : "CANCELLED";
+    $("st-browser").textContent = cur<1 ? "Ane clicks Book" : "polls /bookings/";
+    $("st-catalog").textContent = `${d.left - (ok && cur>=7 ? 1 : 0)} rooms left`;
+    $("st-booking").textContent = status==="not created" ? "no booking yet" : status;
+    $("st-payment").textContent = cur<3 ? "idle" : cur===3 ? "charging…" : ok ? `charged ${d.amount}` : "declined";
+    const mails = cur>=7?3:cur>=5?2:cur>=3?1:0;
+    $("st-notif").textContent = `${mails} email${mails===1?"":"s"} sent`;
+    $("c-n").textContent = `Step ${n} of ${N}`;
+    $("c-t").textContent = s.t;
+    $("c-p").textContent = s.p;
+    const pill = $("c-s"); pill.textContent = status; pill.className = "pill " + status;
+    $("c-code").textContent = s.code(d, ok);
+    document.querySelectorAll("#dots button").forEach((b,i) => b.setAttribute("aria-current", i===cur));
+    animate(s.paths(ok));
+  }
+
+  const go = i => { cur = (i+N)%N; render(); };
+  const stop = () => { clearInterval(timer); timer = null; $("play").textContent = "Play"; };
+  const play = () => { stop(); if (cur===N-1) go(0); timer = setInterval(() => cur===N-1 ? stop() : go(cur+1), 2800); $("play").textContent = "Pause"; };
+  const scen = v => { ok = v; $("sc-ok").setAttribute("aria-pressed", v); $("sc-bad").setAttribute("aria-pressed", !v); render(); };
+
+  $("prev").onclick = () => { stop(); go(cur-1); };
+  $("next").onclick = () => { stop(); go(cur+1); };
+  $("play").onclick = () => timer ? stop() : play();
+  $("sc-ok").onclick = () => scen(true);
+  $("sc-bad").onclick = () => scen(false);
+  $("dots").onclick = e => { const b = e.target.closest("button"); if (b) { stop(); go(+b.dataset.i); } };
+  document.addEventListener("keydown", e => {
+    if (e.target.closest("input,textarea")) return;
+    if (e.key==="ArrowRight") { stop(); go(cur+1); }
+    if (e.key==="ArrowLeft") { stop(); go(cur-1); }
+  });
+
+  const cmds = [
+    ["Every PUBLISHED / CONSUMED / EMAIL line, all services", "docker compose logs -f catalog booking payment notification"],
+    ["Raw messages on the bookings topic (key = booking id)", "docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \\\n  --bootstrap-server localhost:9092 --topic bookings --from-beginning \\\n  --property print.key=true"],
+    ["Raw messages on the payments topic", "docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \\\n  --bootstrap-server localhost:9092 --topic payments --from-beginning \\\n  --property print.key=true"],
+    ["Offsets and lag of every consumer group", "docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh \\\n  --bootstrap-server localhost:9092 --describe --all-groups"],
+    ["See lag grow, then catch up", "docker compose stop payment   # book something: it stays PENDING\ndocker compose start payment  # it catches up from its offset"],
+    ["The same on Kubernetes", "kubectl -n hotel logs -f --prefix -l 'app in (catalog,booking,payment,notification)'\nkubectl -n hotel exec -it deploy/kafka -- /opt/kafka/bin/kafka-console-consumer.sh \\\n  --bootstrap-server localhost:9092 --topic bookings --from-beginning --property print.key=true"]
+  ];
+  const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  $("cmds").innerHTML = cmds.map(([h,c],i) => `<div class="cmdh">${esc(h)}</div><div class="cmd"><pre class="code" id="cmd${i}">${esc(c)}</pre><button data-c="${i}">Copy</button></div>`).join("");
+  $("cmds").onclick = async e => {
+    const b = e.target.closest("button"); if (!b) return;
+    try { await navigator.clipboard.writeText(cmds[+b.dataset.c][1]); b.textContent = "Copied"; }
+    catch { b.textContent = "Select text"; }
+    setTimeout(() => b.textContent = "Copy", 1600);
+  };
+
+  render();
+  if (!still.matches) play(); else $("play").textContent = "Play";
+}
+</script>
+</body>
+</html>

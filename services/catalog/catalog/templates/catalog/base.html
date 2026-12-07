@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Aurora Hotels</title>
+  {% block head %}{% endblock %}
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #ddd; margin-bottom: 1.5rem; }
+    a { color: #0b5cad; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; }
+    .card h3 { margin: 0 0 .25rem; }
+    .muted { color: #777; font-size: .9rem; }
+    input, button { font: inherit; padding: .35rem .5rem; margin: .2rem 0; width: 100%; box-sizing: border-box; }
+    button { background: #0b5cad; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 2rem; }
+    th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #eee; font-size: .95rem; }
+    .PENDING { color: #b07d00; } .CONFIRMED { color: #1a7f37; } .CANCELLED { color: #c62828; }
+    .error { background: #fdecea; padding: .5rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="{% url 'index' %}" style="text-decoration:none;color:inherit">Aurora Hotels</a></h1>
+    <nav><a href="{% url 'index' %}">Rooms</a> · <a href="{% url 'bookings' %}">Bookings</a></nav>
+  </header>
+  {% block content %}{% endblock %}
+</body>
+</html>
