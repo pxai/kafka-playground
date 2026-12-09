@@ -21,8 +21,11 @@ def on_event(event):
     template = SUBJECTS.get(event["type"])
     if template is None:
         return
+    if Notification.objects.filter(event_id=event["id"]).exists():
+        return  # idempotent: never email twice for the same event
     data = event["data"]
     n = Notification.objects.create(
+        event_id=event["id"],
         booking_id=data["booking_id"],
         email=data["email"],
         event_type=event["type"],

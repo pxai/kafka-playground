@@ -26,7 +26,7 @@ services:
     <<: *service
     build: { context: ., args: { SERVICE: catalog } }
     image: hotel-catalog:local
-    ports: ["8000:8000"]
+    ports: ["${CATALOG_PORT:-8000}:8000"]
     environment:
       <<: *env
       BOOKING_URL: http://booking:8000
@@ -36,19 +36,19 @@ services:
     <<: *service
     build: { context: ., args: { SERVICE: booking } }
     image: hotel-booking:local
-    ports: ["8001:8000"]
+    ports: ["${BOOKING_PORT:-8001}:8000"]
 
   payment:
     <<: *service
     build: { context: ., args: { SERVICE: payment } }
     image: hotel-payment:local
-    ports: ["8002:8000"]
+    ports: ["${PAYMENT_PORT:-8002}:8000"]
 
   notification:
     <<: *service
     build: { context: ., args: { SERVICE: notification } }
     image: hotel-notification:local
-    ports: ["8003:8000"]
+    ports: ["${NOTIFICATION_PORT:-8003}:8000"]
 
   # Optional web UI for topics/messages/consumer groups: docker compose --profile ui up -d
   kafka-ui:

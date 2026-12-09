@@ -235,7 +235,7 @@ value: {
   <section id="failure">
     <h2>Failures and replays are expected</h2>
     <ul>
-      <li><strong>At-least-once delivery.</strong> A consumer can see the same message twice after a crash, so handlers are idempotent: payment skips a <code>booking_id</code> it already charged, and booking only moves a booking out of PENDING once.</li>
+      <li><strong>At-least-once delivery.</strong> A consumer can see the same message twice after a crash, so handlers are idempotent: payment and notification remember the <code>id</code> of every event they handled and skip repeats, and booking only moves a booking out of PENDING once. (Not <code>booking_id</code>: ids restart at 1 when the booking service restarts, while old events stay in Kafka.)</li>
       <li><strong>Declines are just another event.</strong> Above <code>PAYMENT_LIMIT</code> (1000 EUR) payment publishes <code>payment.failed</code>; nothing throws, and booking ends CANCELLED with the reason.</li>
       <li><strong>Kafka down at boot.</strong> Consumers retry every 3 seconds until the broker answers, then create the two topics if they are missing.</li>
       <li><strong>No permanent data.</strong> Each service's SQLite lives in the container's <code>/tmp</code>. Restart catalog and availability is re-seeded; its offset in Kafka survives, so old events are not replayed into the fresh database.</li>

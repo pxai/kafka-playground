@@ -32,7 +32,7 @@ tail-payments: ## stream every message on the payments topic
 		--topic payments --from-beginning --property print.key=true --property print.timestamp=true
 
 book:          ## create a booking from the CLI (override: make book NIGHTS=20)
-	curl -s -XPOST localhost:8001/api/bookings/ -H 'Content-Type: application/json' \
+	curl -s -XPOST localhost:$${BOOKING_PORT:-8001}/api/bookings/ -H 'Content-Type: application/json' \
 		-d '{"room_id":1,"room_name":"Aurora Grand - Standard Double","guest_name":"Ane","email":"ane@example.com","nights":$(or $(NIGHTS),2),"price_per_night":"89.00"}'; echo
 
 ## ---- Kubernetes ----

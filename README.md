@@ -15,6 +15,12 @@ without a volume.
 | `notification` | 8003           | "Sends" emails (stores + logs them)                     | `bookings`,`payments`| –                                          |
 | `kafka`        | 29092 (host)   | Apache Kafka 3.9, single node, KRaft (no ZooKeeper)     |                      |                                            |
 
+> **Kafka docs in this repo**
+> - [KAFKA.md](KAFKA.md): a generic Kafka guide with Docker: setup (single node and a 3-broker
+>   cluster), configuration, everyday commands, logs and monitoring, and well-known features.
+> - [SETUP.md](SETUP.md): how Kafka is used *in this project*: topics, consumer groups,
+>   message format, client settings, tracing a booking, delivery guarantees.
+
 ## Event flow
 
 > A step-by-step, animated version of this flow is in [`docs/flow.html`](docs/flow.html):
@@ -127,7 +133,18 @@ docker compose up -d --build        # or: make up
 docker compose ps
 ```
 
-Open **http://localhost:8000**, book a room, and you're taken to `/bookings`, which refreshes
+**Port already in use?** (e.g. a Vite/React dev server on 8000) Every host port can be changed,
+on the command line or in a `.env` file next to `docker-compose.yml`:
+
+```bash
+CATALOG_PORT=8010 docker compose up -d --build   # frontend on http://localhost:8010
+# also: BOOKING_PORT (8001), PAYMENT_PORT (8002), NOTIFICATION_PORT (8003)
+lsof -nP -iTCP:8000 -sTCP:LISTEN                  # see who holds a port
+```
+
+Only the host side changes; inside Docker every service still listens on 8000.
+
+Open **http://localhost:8000** (or your `CATALOG_PORT`), book a room, and you're taken to `/bookings`, which refreshes
 every 3s. The booking goes from `PENDING` to `CONFIRMED` (or `CANCELLED` if the total is
 over 1000 EUR, e.g. 3 nights in the Penthouse), and the notifications appear below it.
 
@@ -224,7 +241,7 @@ kubectl apply -k k8s/                                             # make k8s-up 
 kubectl -n hotel get pods -w
 kubectl -n hotel rollout status deploy --timeout=180s
 
-kubectl -n hotel port-forward svc/catalog 8000:8000               # frontend -> http://localhost:8000
+kubectl -n hotel port-forward svc/catalog 8000:8000               # frontend -> http://localhost:8000 (use 8010:8000 if 8000 is busy)
 kubectl -n hotel port-forward svc/booking 8001:8000               # (optional) APIs, as above
 ```
 
@@ -263,8 +280,8 @@ kubectl delete -k k8s/                                            # make k8s-dow
 
 * `runserver` is used as the HTTP server and the Kafka consumer runs as a background process
   in the same container, so each pod has one SQLite file. Keep **1 replica** per service.
-* Delivery is at-least-once; handlers are idempotent (payment by `booking_id`, booking only
-  moves out of `PENDING` once).
+* Delivery is at-least-once; handlers are idempotent: payment and notification skip an event
+  `id` they already handled, booking only moves out of `PENDING` once. See [SETUP.md](SETUP.md).
 * Topics `bookings` and `payments` (1 partition each) are created at startup by the services.
 * Config via env vars: `KAFKA_BOOTSTRAP_SERVERS`, `BOOKING_URL`, `NOTIFICATION_URL`,
   `PAYMENT_LIMIT` (default 1000), `PAYMENT_DELAY_SECONDS` (default 2, so you can see `PENDING`).

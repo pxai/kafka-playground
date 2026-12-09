@@ -7,6 +7,7 @@ and is keyed by booking id, so all events of one booking land in order on the sa
 import json
 import logging
 import os
+import signal
 import time
 import uuid
 from datetime import datetime, timezone
@@ -72,8 +73,16 @@ def consume(topics, handler):
     )
     consumer.subscribe(topics)
     log.info("Consuming %s as group '%s'", topics, SERVICE)
+
+    running = True
+
+    def stop(*_):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGTERM, stop)  # docker stop / pod deletion
     try:
-        while True:
+        while running:
             msg = consumer.poll(1.0)
             if msg is None:
                 continue
@@ -87,4 +96,5 @@ def consume(topics, handler):
             except Exception:
                 log.exception("Handler failed for %s", event)
     finally:
-        consumer.close()
+        consumer.close()  # commits offsets and leaves the group right away
+        log.info("Consumer closed, left group '%s'", SERVICE)

@@ -17,12 +17,13 @@ def on_event(event):
     if event["type"] != "booking.requested":
         return
     data = event["data"]
-    if Payment.objects.filter(booking_id=data["booking_id"]).exists():
-        return  # idempotent: already charged
+    if Payment.objects.filter(request_event_id=event["id"]).exists():
+        return  # idempotent: this exact request was already charged (redelivery/replay)
     time.sleep(DELAY)
     amount = Decimal(data["amount"])
     ok = amount <= LIMIT
     payment = Payment.objects.create(
+        request_event_id=event["id"],
         booking_id=data["booking_id"],
         email=data["email"],
         amount=amount,
